@@ -1,0 +1,78 @@
+"""One HTCondor process fits and validates one kinematic bin."""
+import argparse
+import json
+import os
+from pathlib import Path
+import traceback
+
+from fit import fit_start, read_events
+from initialize import initial_values
+from validate import validate
+
+
+def write_json(path, value):
+    temp = path.with_suffix('.tmp')
+    temp.write_text(json.dumps(value, indent=2, allow_nan=False))
+    temp.replace(path)
+
+
+def accepted(results):
+    return sorted((fit for fit in results if fit['good']), key=lambda fit: fit['nll'])
+
+
+def fit_bin(job, directory):
+    path = Path(job['path'])
+    if path.stat().st_size != job['size'] or path.stat().st_mtime_ns != job['mtime_ns']:
+        raise ValueError('Input changed since submission. Start a new run.')
+    mass, ct, entries = read_events(path)
+    midpoint = (job['pt_min'] + job['pt_max']) / 2
+    print(job['key'], entries, 'entries,', len(mass), 'selected', flush=True)
+    results = []
+    for attempt in range(3):
+        # The third start is a fallback for failures, limits or differing minima.
+        valid = accepted(results)
+        if (attempt == 2 and len(valid) == 2 and not valid[0]['bounds']
+                and valid[1]['nll'] - valid[0]['nll'] <= .1):
+            break
+        print('Starting unbinned fit', attempt, flush=True)
+        initial = initial_values(mass, ct, midpoint, attempt)
+        # New reference array for every fit, with no shared Minuit state.
+        try:
+            record = fit_start(mass, ct, job['cpus'], initial, attempt)
+            write_json(directory / f'start_{attempt}.json', record)
+        except (ArithmeticError, ValueError, RuntimeError) as exc:
+            traceback.print_exc()
+            record = dict(good=False, attempt=attempt, error=str(exc))
+            write_json(directory / f'start_{attempt}.json', record)
+        results.append(record)
+    passing = accepted(results)
+    if not passing:
+        raise RuntimeError('No passing start. Check each start JSON and the job logs.')
+    best = passing[0]
+    summary = validate(job, directory, mass, ct, entries, best, results)
+    write_json(directory/'fit.json', dict(input=job, selected=len(mass), entries=entries, result=best))
+    write_json(directory/'metrics.json', summary)
+    print('Selected start', best['attempt'], 'review', summary['review'], flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('key')
+    args = parser.parse_args()
+    run = Path(__file__).resolve().parent.parent
+    manifest = json.loads((run/'manifest.json').read_text())
+    job = manifest['jobs'][args.key]
+    directory = run/'bins'/args.key
+    directory.mkdir(parents=True, exist_ok=True)
+    status = directory/'state.json'
+    write_json(status, dict(state='running'))
+    try:
+        fit_bin(job, directory)
+    except Exception as exc:
+        write_json(status, dict(state='failed', reason=str(exc)))
+        raise
+    write_json(status, dict(state='complete'))
+
+
+if __name__ == '__main__':
+    main()

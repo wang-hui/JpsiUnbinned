@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unbinned J/ψ fits · CMS 2022</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172d40;background:#f4f6f8;font:15px/1.48 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1450px;margin:auto;padding:26px 3% 70px}
+h1{font-size:clamp(23px,3vw,35px);font-weight:630;letter-spacing:-.8px;margin:4px 0 8px}h2{font-size:19px;margin:0}header{color:#016c70;font-size:13px;font-weight:650;letter-spacing:.08em}
+p{margin:.4em 0 .8em}section{margin:20px 0;background:white;border:1px solid #d5dfe4;border-radius:9px}
+.tools,.modes,.heading{display:flex;align-items:center;flex-wrap:wrap;gap:7px}.tools,.heading{justify-content:space-between;padding:14px 18px}
+.tools{border-bottom:1px solid #e0e7ea}button,select{font:inherit;cursor:pointer;border-radius:5px;background:#fff;color:#174657;border:1px solid #c7d5d9;padding:6px 12px}select{font-weight:600}
+button:hover,button[aria-pressed=true]{background:#12485b;color:white;border-color:#12485b}
+.stats{padding:13px 18px;display:flex;flex-wrap:wrap;gap:12px 4vw;background:#f8fbfc}
+.stats b{display:block;font-weight:600;font-size:18px;color:#153b52}
+.stats span,small{font-size:13px;color:#52697b}#plots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0 8px 12px;gap:14px}
+#plots.map{grid-template-columns:1fr;max-width:1000px;margin:auto}
+img{display:block;width:100%;height:auto;cursor:zoom-in}
+figcaption{text-align:center;font-size:13px;letter-spacing:.02em;color:#4f6572}figure{margin:0}
+#diagnosis{border-top:1px solid #e0e7ea;padding:12px 18px;font-size:14px}
+aside{overflow:auto;max-height:62vh}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right;font-size:14px}
+td,th{padding:8px 12px;border-bottom:1px solid #e6edef}th{position:sticky;top:0;background:#edf3f5;font-weight:600;color:#466172}
+td:first-child,th:first-child{text-align:left;padding-left:18px}tr:hover,tr.active{background:#e6f4f4}
+td button{padding:2px 0;background:transparent;color:#09676e;text-decoration:underline;text-underline-offset:3px;border:none}
+.warn{color:#9e4308;background:#fff0de;border-radius:4px;padding:2px 6px}
+details{margin:18px 0 0;padding:15px 18px;background:white;border:1px solid #d5dfe4;border-radius:8px}summary{cursor:pointer;font-weight:600}
+details p{max-width:100ch;margin:10px 0}dialog{border:0;padding:12px;border-radius:8px;width:min(98vw,1250px)}dialog::backdrop{background:#0b192bbd}dialog img{max-height:84vh;object-fit:contain;cursor:zoom-out}
+@media(max-width:850px){#plots{grid-template-columns:1fr}.stats b{font-size:15px}.tools,.heading{padding:11px;gap:12px}button,select{font-size:14px;padding:5px 8px}}
+</style>
+<main>
+<header>CMS 2022 &nbsp; / &nbsp; @@Y@@ &nbsp; / &nbsp; EXPLORATORY</header>
+<h1>Unbinned J/ψ mass and decay length fits</h1>
+<p id="summary"></p>
+<section id="viewer">
+<div class="tools"><div class="modes">
+<button id="previous" aria-label="Previous pT bin">←</button><select id="bins" aria-label="Transverse momentum"></select><button id="next" aria-label="Next pT bin">→</button></div>
+<div class="modes"><button data-mode="full" aria-pressed="true">Mass &amp; cτ</button><button data-mode="zoom">Zoom</button><button data-mode="map">2D pulls</button></div></div>
+<div class="stats" id="stats"></div>
+<div id="plots"></div>
+<div id="diagnosis"></div>
+</section>
+<section>
+<div class="heading"><h2>Raw yields and fit diagnostics</h2>
+<label><input id="filter" type="checkbox"> Show only shape flags</label></div>
+<p style="padding:0 18px"><small>Choose a p<sub>T</sub> interval to display its ROOT plots. ΔNLL shows the spread between accepted starts. The yield errors use the selected fit covariance.</small></p>
+<aside><table><thead><tr><th>p<sub>T</sub> (GeV)</th><th>Prompt ± σ</th><th>Nonprompt ± σ</th><th>Nonprompt %</th><th>Pass / tried</th><th>ΔNLL</th><th>EDM</th><th>Mean pull²</th><th>Max |pull|</th><th>Review</th></tr></thead>
+<tbody id="table"></tbody></table></aside>
+</section>
+<details><summary>Fit method and diagnostic definitions</summary>
+<p>The extended likelihood evaluates continuous mass and cτ densities at each candidate. Its normalizations cover 2.5–3.5 GeV and −0.03 to 0.12 cm. Histograms are used only for diagnostics. The plotted lines are densities scaled to the plotted bin width. Pulls use the expectation integrated across each cell. The points have central 68.27% Poisson error bars.</p>
+<p>ROOT Minuit2 minimizes the likelihood. Each start uses raw sideband and negative decay length counts with different shape guesses. A third start runs if needed. The lowest passing negative log likelihood wins. The independent check evaluates the selected fit on every candidate using SciPy.</p>
+<p>Acceptance requires successful MIGRAD and HESSE, zero status, covariance quality 3, a positive-definite floating covariance and EDM below 10⁻⁴. Yield errors are conditional on the fixed shape parameters. The nonprompt fraction error includes the prompt–nonprompt covariance.</p>
+<p>The grouped 2D Pearson pull is (observed − expected)/√expected. The map displays unequal regions at equal widths with colors limited to ±5. A shape flag marks mean squared pull above 1.5 or maximum absolute pull above 5. These are screening thresholds. Small expected counts require care. The flags and statistical errors do not quantify model uncertainty.</p>
+<p>These are raw in-window yields. Check the fixed shape assumptions and the pull distributions for each new rapidity interval.</p>
+</details>
+<dialog id="large"><div class="heading"><h2 id="caption"></h2><button id="close">Close</button></div><img id="expanded" alt="Enlarged ROOT projection"></dialog>
+</main>
+<script>
+const rows=@@ROWS@@;
+const plots=@@PICS@@;
+const el=id=>document.getElementById(id);
+const count=x=>Math.round(x).toLocaleString('en-US');
+const pt=r=>r.pt.split('_').map(Number).join('–');
+const yieldText=(r,k)=>count(r[k])+' ± '+count(r[k+'_err']);
+
+const pictures={full:[['JpsiMass','Dimuon mass'],['JpsiCtau','Pseudo-proper decay length']],zoom:[['JpsiMassDetail','High-mass shoulder'],['JpsiCtauZoom','Prompt resolution region']],map:[['pulls','Grouped 2D Pearson pulls · unequal intervals shown at equal size']]};
+let index=0,mode='full';
+el('summary').textContent=rows.length+' bins passed the numerical checks across '+count(rows.reduce((n,r)=>n+r.selected,0))+' candidates. '+rows.filter(r=>r.review.includes('shape')).length+' bins warrant shape review. Errors are statistical only.';
+rows.forEach((r,i)=>{
+  el('bins').add(new Option('pT   '+pt(r)+' GeV',i));
+  const tr=el('table').insertRow();
+  const link=document.createElement('button');
+  link.textContent=pt(r);
+  link.onclick=()=>{show(i);el('viewer').scrollIntoView({block:'start'})};
+  tr.insertCell().append(link);
+  for(const val of [yieldText(r,'prompt'),yieldText(r,'nonprompt'),
+       (100*r.nonprompt_fraction).toFixed(2),r.passing+' / '+r.attempts,r.delta_nll.toPrecision(3),r.edm.toExponential(1),r.grouped_mean_pull2.toFixed(2),r.max_abs_pull.toFixed(2),r.review||'—']){
+    const cell=tr.insertCell();cell.textContent=val;
+    if(val===r.review)cell.className='warn';
+  }
+});
+function show(i){
+ index=(i+rows.length)%rows.length;
+ el('bins').selectedIndex=index;
+ const r=rows[index];
+ [...el('table').rows].forEach((tr,j)=>tr.classList.toggle('active',index===j));
+ document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+ const stats=[['Prompt',yieldText(r,'prompt')],['Nonprompt',yieldText(r,'nonprompt')],['Background',yieldText(r,'background')],
+ ['Nonprompt fraction',(r.nonprompt_fraction*100).toFixed(2)+' ± '+(r.fraction_error*100).toFixed(2)+'%'],['Selected candidates',count(r.selected)]];
+ el('stats').innerHTML=stats.map(([k,v])=>'<span>'+k+'<b>'+v+'</b></span>').join('');
+ el('plots').className=mode;
+ el('plots').replaceChildren();
+ pictures[mode].forEach(([name,title])=>{
+   const fig=document.createElement('figure'),img=new Image(),cap=document.createElement('figcaption');
+   img.src='data:image/png;base64,'+plots[index][name];img.alt=title+' · '+pt(r)+' GeV';img.tabIndex=0;
+   cap.textContent=title;
+   img.onclick=()=>{el('caption').textContent=img.alt;el('expanded').src=img.src;el('large').showModal()};
+   img.onkeydown=e=>{if(e.key==='Enter')img.click()};
+   fig.append(img,cap);el('plots').append(fig);
+ });
+ el('diagnosis').innerHTML=(r.review?'<span class="warn">Review '+r.review+'</span> &nbsp; ':'')+
+ 'Status '+r.status+' &nbsp; · &nbsp; Covariance quality '+r.covQual+' &nbsp; · &nbsp; EDM '+r.edm.toExponential(2)+
+ ' &nbsp; · &nbsp; 2D mean pull² '+r.grouped_mean_pull2.toFixed(2)+' &nbsp; · &nbsp; Maximum |pull| '+r.max_abs_pull.toFixed(2)+
+ ' &nbsp; · &nbsp; '+r.expected_below_five+' of 224 cells expect fewer than 5 events';
+}
+el('filter').onchange=e=>[...el('table').rows].forEach((tr,j)=>tr.hidden=e.target.checked&&!rows[j].review.includes('shape'));
+el('bins').onchange=e=>show(Number(e.target.value));
+el('previous').onclick=()=>show(index-1);
+el('next').onclick=()=>show(index+1);
+el('expanded').onclick=el('close').onclick=()=>el('large').close();
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;show(index)});
+document.onkeydown=e=>{
+ if(el('large').open||e.target.tagName==='SELECT')return;
+ if(e.key==='ArrowRight')show(index+1);
+ if(e.key==='ArrowLeft')show(index-1);
+};
+show(index);
+</script>
+</html>
