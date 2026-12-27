@@ -59,7 +59,8 @@ After the queue clears, check the status and logs. For held jobs, inspect `condo
 
 Final collection requires every requested result. Inspect `incomplete.json`, `logs/` and each failed bin's `state.json` and `start_*.json` if it stops. Keep a partial report for diagnosing alternatives that fail persistently.
 
-## 3. Run or replace a single source
+<details>
+<summary><strong>3. Run or replace a single source</strong></summary>
 
 After changing the S2 model, keep the S1c definition, sample selection, binning and output schema unchanged. Submit **only S2**. Once those jobs finish, combine with the original run.
 
@@ -83,7 +84,10 @@ Alternatively, split the campaign at submission. Use these commands **instead of
 
 The default is `--models nominal`. Other choices include `all`, `systematics` (variations only), source groups and individual model IDs. For example, use `--models nominal S3a S3b`. Runs without S1c have absolute yields and no relative shifts until combined. Request nominal with S4 to skip duplicate fits. Do not merge old R6-based pilot outputs with this campaign.
 
-## 4. What changes in each fit
+</details>
+
+<details>
+<summary><strong>4. What changes in each fit</strong></summary>
 
 **S1c nominal.** The signal mass model uses two Gaussians and a low-side Crystal Ball. The nonprompt widths are scaled relative to prompt by `nonpromptScale × exp(scaleSlope × tanh(cτ / 0.04 cm))`. The conditional mass density is normalized at each cτ. R6 is the special case of zero slope. The background uses a positive cubic Bernstein base with exponential mass factors for different lifetime components. See [initialize.py](initialize.py) for pT-dependent fixed parameters and [models.py](models.py) for grouping.
 
@@ -95,7 +99,10 @@ The default is `--models nominal`. Other choices include `all`, `systematics` (v
 
 All alternatives except R6 retain the floating S1c slope. Every distinct fit reoptimizes all free parameters and yields. Vertex systematics are outside this workflow.
 
-## 5. Read the results
+</details>
+
+<details>
+<summary><strong>5. Read the results</strong></summary>
 
 Open `runs/cms22/review.html`, choose rapidity and quantity, then click a pT row and a model ID. The linked pages contain full log-scale projections, zooms and 2D pulls. Copy all HTML files together for offline review. Include the summary CSVs and `incomplete.json` to keep the download links working.
 
@@ -108,7 +115,10 @@ Numerical acceptance includes successful MIGRAD and HESSE, status zero, covarian
 
 Review `shape` for mean squared 2D pull above 1.5 or maximum absolute pull above 5, and `limit` for proximity to a bound. `single` means only one passing start. `unrepeated` means fewer than two passing starts within 0.001 NLL of the best. `starts` indicates a passing spread above 0.1 NLL and `lower_failed` a failed start lower by more than 0.1. `errors` flags a yield error spread above 1%. `covariance` flags a total-yield variance differing from the selected count by more than 1%.
 
-## 6. Make linear-scale AN plots without refitting
+</details>
+
+<details>
+<summary><strong>6. Make linear-scale AN plots without refitting</strong></summary>
 
 Use the `folder` column of `yields.csv`, resolved relative to the report directory. This also works for aliases and replacement runs. For the optional local example, run the following from the checkout.
 
@@ -124,3 +134,5 @@ This creates linear-scale mass and cτ plots with pulls in PDF and PNG. [linear.
 - `JpsiMass.bins.csv` and `JpsiCtau.bins.csv` contain bin edges, centers, observed counts, lower and upper Poisson error lengths, integrated component counts, signal sum, total and Pearson pull. The pull uses (data − total) / √total.
 - The corresponding `.curves.csv` files contain 1,001 smooth points with prompt, nonprompt, background, signal and total in events per displayed bin width. Use these for lines and the integrated counts for pulls. The numbers are saved before log-axis clipping.
 - `JpsiMassDetail` and `JpsiCtauZoom` have the same CSV pairs. `pulls.csv` records the 224 two-dimensional cells, boundaries, data, components, total and pull. Display binning never enters the unbinned likelihood.
+
+</details>
