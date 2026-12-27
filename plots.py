@@ -60,7 +60,8 @@ def projection(path, model, events, axis, limits, bins, zoom=False):
     centers = (edges[:-1]+edges[1:])/2
     counts = np.histogram(events, edges)[0]
     low_error, high_error = errors(counts)
-    expected = model.counts(axis, edges).sum(axis=0)
+    components = model.counts(axis, edges)
+    expected = components.sum(axis=0)
     pulls = (counts-expected)/np.sqrt(expected)
     data = graph(centers, counts, width/2, low_error, high_error)
     pull_data = graph(centers, pulls, width/2, low_error/np.sqrt(expected), high_error/np.sqrt(expected))
@@ -69,6 +70,15 @@ def projection(path, model, events, axis, limits, bins, zoom=False):
         model.project_mass(points) if is_mass else model.project_ct(points))
     total = prompt+nonprompt+background
 
+    # Export before the display floor for the logarithmic canvas is applied.
+    np.savetxt(path.with_suffix('.bins.csv'),
+               np.column_stack((edges[:-1],edges[1:],centers,counts,low_error,high_error,
+                                *components,components[0]+components[1],expected,pulls)),
+               delimiter=',',fmt='%.16g',comments='',
+               header='low,high,x,data,err_low,err_high,prompt,nonprompt,background,signal,total,pull')
+    np.savetxt(path.with_suffix('.curves.csv'),
+               np.column_stack((points,prompt,nonprompt,background,prompt+nonprompt,total)),
+               delimiter=',',fmt='%.16g',comments='',header='x,prompt,nonprompt,background,signal,total')
     canvas = R.TCanvas('projection', '', 800, 700)
     main = R.TPad('main', '', 0, .25, 1, 1)
     bottom = R.TPad('bottom', '', 0, 0, 1, .25)
@@ -136,9 +146,16 @@ def residual_map(path, model, mass, ct):
     ct_edges = ct_grid[np.searchsorted(ct_grid,[-.03,-.01,-.005,-.002,-.001,
         0,.001,.002,.005,.01,.02,.04,.07,.095,.12])]
     observed = np.histogram2d(mass,ct,bins=(mass_edges,ct_edges))[0]
-    expected = model.rectangles(mass_edges,ct_edges).sum(axis=0)
+    components = model.rectangles(mass_edges,ct_edges)
+    expected = components.sum(axis=0)
     assert observed.sum()==len(mass)
     pulls = (observed-expected)/np.sqrt(expected)
+    left, bottom = np.meshgrid(mass_edges[:-1],ct_edges[:-1],indexing='ij')
+    right, top = np.meshgrid(mass_edges[1:],ct_edges[1:],indexing='ij')
+    cells = (left,right,bottom,top,observed,*components,expected,pulls)
+    np.savetxt(path.with_suffix('.csv'), np.column_stack([x.ravel() for x in cells]),
+               delimiter=',',fmt='%.16g',comments='',
+               header='mass_low,mass_high,ct_low,ct_high,data,prompt,nonprompt,background,total,pull')
     canvas = R.TCanvas('map','',1000,700)
     canvas.SetLeftMargin(.12)
     canvas.SetBottomMargin(.15)

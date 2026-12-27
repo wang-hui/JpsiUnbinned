@@ -1,0 +1,44 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>CMS 2022 · J/ψ fit review</title>
+<style>body{background:#f4f7f9;color:#153346;font:16px system-ui;max-width:1420px;margin:2% auto;padding:0 2%}
+header{font-weight:bold;letter-spacing:2px;color:#007371}h1{margin:.4em 0}h2{font-size:21px}p{line-height:1.5}
+select,button{color:#10465a;font:inherit;padding:.45em;border:1px solid #bdd0d9;background:white;border-radius:5px}
+article{border-radius:8px;padding:12px;background:white;overflow:auto;margin-top:12px}
+table{width:100%;white-space:nowrap;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{padding:9px 7px;text-align:right}th{background:#143d51;color:white}tr:nth-child(even){background:#f0f5f8}td:first-child,th:first-child{text-align:left}tr:hover{background:#daf3ef}a{color:#006768;font-weight:600}.warn{color:#983509;background:#fff0dc}.note{color:#526575;font-size:14px}#summary tr{cursor:pointer}</style>
+<body><header>CMS 2022　/　UNBINNED J/ψ　/　S1c NOMINAL</header>
+<h1>Yields and model sensitivity</h1><p id="caption"></p>
+<label>Absolute rapidity <select id="y"></select></label>
+<label>Quantity <select id="q"><option value="prompt">Prompt</option><option value="nonprompt">Nonprompt</option><option value="inclusive">Inclusive</option></select></label>
+<article><h2>Absolute shifts by source (%)</h2>
+<table><thead><tr><th>pT (GeV)</th><th>S1 mass</th><th>S2 bkg.</th><th>S3 resolution</th><th>S4 lifetime</th><th>S5 bkg.</th><th>Signal</th><th>Background</th><th>Raw total</th><th>Review</th></tr></thead><tbody id="summary"></tbody></table>
+<p class="note">Select a pT row to inspect its fits. A dash means incomplete or unavailable. The raw total combines the largest signal and background shifts in quadrature before shape review. No assigned systematic uncertainty.</p></article>
+<article id="detail"><h2>Fit diagnostics · <select id="pt"></select> GeV</h2>
+<table><thead><tr><th>Model / plots</th><th>Prompt ± stat.</th><th>Nonprompt ± stat.</th><th>ΔP %</th><th>ΔNP %</th><th>ΔSum %</th><th>Δf pp</th><th>2D pull²</th><th>At min.</th><th>Review</th></tr></thead><tbody id="fits"></tbody></table>
+<p class="note">Choose a model to open its ROOT plots. Changes are relative to S1c. Identical S4 results reuse the nominal fit. S2 tests one common Chebyshev across lifetime components, including removal of the nominal mass corrections.</p></article>
+<p><a href="yields.csv">Yields and diagnostics</a> · <a href="sensitivity.csv">Raw sensitivities</a> · <a href="incomplete.json">Missing entries</a></p>
+<script>
+const data=@@DATA@@;
+const el=id=>document.getElementById(id);
+const opt=items=>items.map(v=>'<option value="'+v+'">'+v.split('_').map(Number).join('–')+'</option>').join('');
+const td=(x,w=false)=>'<td class="'+(w?'warn':'')+'">'+x+'</td>';
+const num=x=>x==null?'—':x.toFixed(3);
+const yieldText=(r,k)=>r[k]==null?'—':Math.round(r[k]).toLocaleString()+' ± '+Math.round(r[k+'_err']);
+el('caption').textContent=(data.partial?'PARTIAL · ':'')+data.rows.length+' model-bin entries · '+data.missing+' missing or failed · '+data.rows.filter(r=>r.review?.includes('shape')&&!r.alias).length+' shape warnings';
+el('y').innerHTML=opt([...new Set(data.rows.map(r=>r.rapidity))]);
+function details(){
+ const subset=data.rows.filter(r=>r.rapidity===el('y').value&&r.pt===el('pt').value);
+ el('fits').innerHTML=subset.map(r=>'<tr>'+td(r.page?'<a href="'+r.page+'">'+r.model+'</a>':r.model)+td(yieldText(r,'prompt'))+td(yieldText(r,'nonprompt'))+
+ ['prompt_pct','nonprompt_pct','inclusive_pct','fraction_pp','grouped_mean_pull2'].map(k=>td(num(r[k]))).join('')+td(r.repeated??'—')+td(r.state!=='complete'?r.state:r.alias?'same as S1c':r.review||'—',r.state!=='complete'||!!r.review)+'</tr>').join('');
+}
+function inspect(pt){el('pt').value=pt;details();el('detail').scrollIntoView()}
+function show(){
+ const rows=data.summary.filter(r=>r.rapidity===el('y').value&&r.quantity===el('q').value);
+ const last=el('pt').value;
+ el('pt').innerHTML=opt(rows.map(r=>r.pt));
+ if(rows.some(r=>r.pt===last))el('pt').value=last;
+ el('summary').innerHTML=rows.map(r=>'<tr onclick="inspect(\''+r.pt+'\')">'+td(r.pt.split('_').map(Number).join('–'))+['S1','S2','S3','S4','S5','signal','background','raw_total_pct'].map(k=>td(num(r[k]))).join('')+td(r.review_models||'—')+'</tr>').join('');
+ details()
+}
+el('pt').onchange=details;el('y').onchange=el('q').onchange=show;show()
+</script></body></html>

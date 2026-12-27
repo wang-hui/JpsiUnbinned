@@ -28,7 +28,7 @@ details p{max-width:100ch;margin:10px 0}dialog{border:0;padding:12px;border-radi
 @media(max-width:850px){#plots{grid-template-columns:1fr}.stats b{font-size:15px}.tools,.heading{padding:11px;gap:12px}button,select{font-size:14px;padding:5px 8px}}
 </style>
 <main>
-<header>CMS 2022 &nbsp; / &nbsp; @@Y@@ &nbsp; / &nbsp; EXPLORATORY</header>
+<header>CMS 2022 &nbsp; / &nbsp; @@Y@@ &nbsp; / &nbsp; @@MODEL@@</header>
 <h1>Unbinned J/ψ mass and decay length fits</h1>
 <p id="summary"></p>
 <section id="viewer">
@@ -99,6 +99,8 @@ function show(i){
    fig.append(img,cap);el('plots').append(fig);
  });
  el('diagnosis').innerHTML=(r.review?'<span class="warn">Review '+r.review+'</span> &nbsp; ':'')+
+ (r.alias?'Same as S1c · ':'')+
+ (r.prompt_pct==null?'':'ΔP '+r.prompt_pct.toFixed(3)+'% · ΔNP '+r.nonprompt_pct.toFixed(3)+'% · ')+
  'Status '+r.status+' &nbsp; · &nbsp; Covariance quality '+r.covQual+' &nbsp; · &nbsp; EDM '+r.edm.toExponential(2)+
  ' &nbsp; · &nbsp; 2D mean pull² '+r.grouped_mean_pull2.toFixed(2)+' &nbsp; · &nbsp; Maximum |pull| '+r.max_abs_pull.toFixed(2)+
  ' &nbsp; · &nbsp; '+r.expected_below_five+' of 224 cells expect fewer than 5 events';
@@ -114,6 +116,7 @@ document.onkeydown=e=>{
  if(e.key==='ArrowRight')show(index+1);
  if(e.key==='ArrowLeft')show(index-1);
 };
-show(index);
+const target=rows.findIndex(r=>r.pt===location.hash.slice(1));
+show(target<0?0:target);
 </script>
 </html>

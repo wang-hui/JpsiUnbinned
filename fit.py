@@ -13,7 +13,9 @@ PARAMETER_NAMES = """
 prompt nonprompt background mean core wideRatio coreWeight rad radScale
 bern1 bern2 bern3 offset res resRatio resWeight outer tau long
 bOffset bRes bRatio bWeight bTau bLeftTau bRight bLeftConditional
-tilt curve corr skew widen asym slope negTilt short
+tilt curve corr skew widen asym slope negTilt short outerRatio nonpromptScale cbSigma cbAlpha cbPower
+scaleSlope displacedWeight useStudent shortPosition
+cbSigma2 cbAlpha2 cbPower2 cbFraction useCheb cheb1 cheb2 cheb3
 """.split()
 YIELDS = PARAMETER_NAMES[:3]
 
@@ -21,12 +23,19 @@ YIELDS = PARAMETER_NAMES[:3]
 def limits(count):
     # Domains of the forward signal and background parameters.
     return {
+        'cbSigma2': (.005, .10), 'cbAlpha2': (.1, 5.), 'cbPower2': (1.1, 50.),
+        'cbFraction': (.0001, .9999), 'useCheb': (0., 1.),
+        'cheb1': (-2., 2.), 'cheb2': (-2., 2.), 'cheb3': (-2., 2.),
+        'scaleSlope': (-.7, .7), 'displacedWeight': (.001, .999),
+        'useStudent': (0., 1.), 'shortPosition': (0., .999),
         'prompt': (0, 1.5*count), 'nonprompt': (0, 1.5*count), 'background': (0, 1.5*count),
         'mean': (3.07, 3.12), 'core': (.012, .070), 'wideRatio': (1.01, 2.5),
         'coreWeight': (.001, .999), 'rad': (.0001, .4), 'radScale': (.025, .30),
+        'nonpromptScale': (.55, 2.), 'cbSigma': (.005, .10),
+        'cbAlpha': (.1, 5.), 'cbPower': (1.1, 50.),
         'bern1': (-5, 4), 'bern2': (-5, 4), 'bern3': (-5, 4),
         'offset': (-.0005, .0005), 'res': (.00015, .006), 'resRatio': (1.01, 3.),
-        'resWeight': (.001, .999), 'outer': (.0001, .5), 'tau': (.01, .11), 'long': (.00001, .5),
+        'resWeight': (.001, .999), 'outer': (.0001, .5), 'outerRatio': (2.05, 8.), 'tau': (.01, .11), 'long': (.00001, .5),
         'bOffset': (-.002, .002), 'bRes': (.0002, .009), 'bRatio': (1.01, 8.),
         'bWeight': (.001, .999), 'bTau': (.008, .18), 'bLeftTau': (.001, .05),
         'bRight': (.01, .99), 'bLeftConditional': (.0001, .99),
@@ -55,7 +64,25 @@ x = delta + .5
 basis = weights / 2 * np.array([(1-x)**3, 3*x*(1-x)**2, 3*x*x*(1-x), x**3])
 
 
+def cheb_minimum(p):
+    """Check the exact endpoints and stationary points of the cubic on [-1,1]."""
+    a = 4*p['cheb3']
+    b = 2*p['cheb2']
+    c = p['cheb1']-3*p['cheb3']
+    d = 1-p['cheb2']
+    roots = [-1., 1.]
+    discr = b*b-3*a*c
+    if a and discr > 0:
+        q = -b-np.copysign(np.sqrt(discr),b)
+        roots.extend((q/(3*a), c/q))
+    elif not a and b:
+        roots.append(-c/(2*b))
+    return min(((a*z+b)*z+c)*z+d for z in roots if abs(z)<=1.)
+
+
 def background_integrals(params):
+    if params['useCheb']:
+        return np.full(3, 1. - params['cheb2']/3.)
     coefficients = np.exp([0., params['bern1'], params['bern2'], params['bern3']])
     polynomial = coefficients @ basis
     tilted = polynomial * np.exp(delta * (params['tilt'] + params['curve']*delta))
@@ -79,6 +106,12 @@ class UnbinnedLikelihood:
 
     def __call__(self, values, output=None):
         params = dict(zip(PARAMETER_NAMES, values))
+        if params['useCheb']:
+            minimum = cheb_minimum(params)
+            if minimum <= 0:
+                if output is not None:
+                    raise ValueError('Invalid Chebyshev density')
+                return 1.e9*(1.-minimum)
         norm = background_integrals(params)
         vector = np.ascontiguousarray(values, dtype='d')
         assert vector.shape == (len(PARAMETER_NAMES),)
@@ -98,6 +131,8 @@ def minimize(likelihood, initial, attempt, strategy, refine=False):
     n = len(likelihood.mass)
     bounds = limits(n)
     fixed = initial['fixed']
+    if initial['values']['cbSigma'] > 0:
+        bounds['rad'] = (.0001, .999)  # CB fraction, including its Gaussian core
     names = PARAMETER_NAMES
     assert initial['order'] == names
     seed = initial['values'].copy()
@@ -111,6 +146,8 @@ def minimize(likelihood, initial, attempt, strategy, refine=False):
     offset = 1000.0
     start = time.time()
     calls = 0
+    if seed['useCheb'] and cheb_minimum(seed) <= 0:
+        raise ValueError('Nonpositive initial Chebyshev')
     baseline = likelihood([seed[name] for name in names])
 
     def objective(values):
@@ -165,7 +202,10 @@ def minimize(likelihood, initial, attempt, strategy, refine=False):
             near_limit.append(name)
     delta = likelihood([values[name] for name in names])
     nll = baseline + delta
-    good = bool(success and hesse and status == migrad == 0 and quality == 3 and positive
+    positive_mass = not values['useCheb'] or cheb_minimum(values) > 0
+    if values['useCheb'] and cheb_minimum(values) < 1e-5:
+        near_limit.append('chebMinimum')
+    good = bool(positive_mass and success and hesse and status == migrad == 0 and quality == 3 and positive
                 and 0 <= edm < 1.e-4 and abs(delta+offset-minimizer.MinValue()) < 1.e-5
                 and all(np.isfinite(errors[names[i]]) and errors[names[i]] > 0 for i in free))
     return dict(good=good, status=status, migrad=migrad, hesse=bool(hesse), covQual=quality,

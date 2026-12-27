@@ -9,6 +9,16 @@ import shutil
 import subprocess
 import sys
 import uuid
+import hashlib
+
+from models import ALL, NOMINAL, SCHEMA, expand, identical_s4
+from publish import combine
+
+DEFAULT_DATA = Path('/nnucms/home/huiwang/storage2/Merged_Jpsi_Skimmed_2022')
+Y_EDGES = (0., .3, .6, .9, 1.2, 1.5, 1.8, 2.1)
+PT_EDGES = (10., 10.5, 11., 11.5, *range(12,31), 32, 34, 36, 38, 42, 46,
+            50, 60, 75, 95, 120, 200)
+
 
 HERE = Path(__file__).resolve().parent
 RUNS = HERE / 'runs'
@@ -16,7 +26,7 @@ NUMBER = r'[0-9]+(?:\.[0-9]+)?'
 PAIR = rf'{NUMBER}_{NUMBER}'
 INPUT = re.compile(rf'Merged_Jpsi_Skimmed_2022_rapidity({PAIR})_pT({PAIR})\.root')
 SOURCES = ['environment.sh', 'density.cpp', 'fit.py', 'initialize.py', 'plots.py',
-           'projections.py', 'worker.py', 'validate.py', 'publish.py', 'review.template.html']
+           'projections.py', 'worker.py', 'validate.py', 'publish.py', 'review.template.html', 'models.py', 'index.html', 'linear.py']
 
 
 def interval(text):
@@ -50,15 +60,16 @@ def discover(directory, rapidity=None, pt=None, cpus=None):
         if not path.is_file() or not os.access(path, os.R_OK) or not path.stat().st_size:
             raise ValueError(f'Empty or unreadable input: {path}')
         stat = path.stat()
-        threads = cpus or min(12, max(1, stat.st_size//2500000 + 1))
+        threads = cpus or min(4, max(1, stat.st_size//4000000 + 1))
         matches[y_bin, pt_bin] = dict(key=pt_label, rapidity=y_label,
             pt_min=pt_bin[0], pt_max=pt_bin[1], path=str(path.resolve()),
             cpus=threads, size=stat.st_size, mtime_ns=stat.st_mtime_ns)
     if not matches:
         raise ValueError('No matching ROOT files. Check the input directory and bin labels.')
-    missing = requested - {pt_bin for _, pt_bin in matches}
-    if missing:
-        raise ValueError(f'No input for pT bins {sorted(missing)}')
+    for y in {item[0] for item in matches}:
+        missing = requested - {pt_bin for y_bin, pt_bin in matches if y_bin == y}
+        if missing:
+            raise ValueError(f'No input at {y} for pT bins {sorted(missing)}')
     return [matches[key] for key in sorted(matches)]
 
 
@@ -68,10 +79,35 @@ def run_path(name):
     return RUNS / name
 
 
+def plan(args):
+    inputs = discover(args.data, args.rapidity, args.pt, args.cpus)
+    if args.expect is not None and len(inputs) != args.expect:
+        raise ValueError(f'Expected {args.expect} bins but found {len(inputs)}')
+    if args.full_grid:
+        expected = {(y,pt) for y in zip(Y_EDGES, Y_EDGES[1:])
+                    for pt in zip(PT_EDGES, PT_EDGES[1:])}
+        actual = {(interval(j['rapidity']), interval(j['key'])) for j in inputs}
+        if actual != expected:
+            raise ValueError(f'Grid mismatch. Missing {sorted(expected-actual)}, extra {sorted(actual-expected)}')
+    requested = expand(args.models)
+    jobs = {}
+    aliases = {}
+    for item in inputs:
+        suffix = item['rapidity'] + '_' + item['key']
+        identical = identical_s4((item['pt_min']+item['pt_max'])/2)
+        for model in requested:
+            key = model+'_'+suffix
+            if model == identical and NOMINAL in requested:
+                aliases[key] = NOMINAL+'_'+suffix
+                continue
+            jobs[key] = dict(item, model=model, pt=item['key'], key=key)
+    print(f'{len(inputs)} bins, {len(jobs)} fits, {len(aliases)} nominal aliases')
+    return dict(schema=SCHEMA, nominal=NOMINAL, models=requested, jobs=jobs, aliases=aliases)
+
+
 def prepare(args):
-    jobs = discover(args.data, args.rapidity, args.pt, args.cpus)
-    if args.expect is not None and len(jobs) != args.expect:
-        raise ValueError(f'Expected {args.expect} bins but found {len(jobs)}')
+    manifest = plan(args)
+    jobs = list(manifest['jobs'].values())
     run = run_path(args.name)
     if run.exists():
         raise ValueError(f'{run} already exists. Choose a new name or use retry.')
@@ -81,7 +117,7 @@ def prepare(args):
     code.mkdir(parents=True)
     for filename in SOURCES:
         shutil.copy2(HERE/filename, code/filename)
-    manifest = dict(rapidity=jobs[0]['rapidity'], jobs={job['key']:job for job in jobs})
+    manifest['hashes'] = {f: hashlib.sha256((code/f).read_bytes()).hexdigest() for f in SOURCES}
     (run/'manifest.json').write_text(json.dumps(manifest, indent=2))
     (run/'logs').mkdir()
     (run/'bins').mkdir()
@@ -155,13 +191,16 @@ def cli():
     commands = parser.add_subparsers(dest='command', required=True)
     for command in ('list','submit','local'):
         sub = commands.add_parser(command)
+        sub.add_argument('--models', nargs='+', default=[NOMINAL],
+                         help='nominal, all, systematics, source groups or model names')
+        sub.add_argument('--full-grid',action='store_true',help='Check all 238 exact bins')
         if command != 'list':
             sub.add_argument('name', help='New run directory name under runs/')
-            sub.add_argument('--cpus', type=int, choices=range(1,13),
+        sub.add_argument('--cpus', type=int, choices=range(1,13),
                              default=1 if command=='local' else None)
-            sub.add_argument('--expect', type=int, help='Require exactly this many inputs')
-        sub.add_argument('--data', type=Path, required=True, help='Directory of presplit TTrees')
-        sub.add_argument('--rapidity', required=command!='list', help='For example 1.5_1.8')
+        sub.add_argument('--expect', type=int, help='Require exactly this many inputs')
+        sub.add_argument('--data', type=Path, default=DEFAULT_DATA, help='Directory of presplit TTrees')
+        sub.add_argument('--rapidity', help='For example 1.5_1.8')
         sub.add_argument('--pt', nargs='+', help='For example 10_10.5 34_36')
     for command in ('status','collect','retry'):
         sub = commands.add_parser(command)
@@ -169,28 +208,51 @@ def cli():
         if command == 'collect':
             sub.add_argument('--partial', action='store_true',
                              help='Make a separate, clearly labeled report of finished bins')
+    merge = commands.add_parser('combine', help='Combine snapshots into a new report')
+    merge.add_argument('name')
+    merge.add_argument('runs', nargs='+')
+    merge.add_argument('--replace', action='append', default=[], metavar='MODEL=RUN')
+    merge.add_argument('--partial', action='store_true')
     return parser.parse_args()
 
 
 def main():
     args = cli()
     if args.command == 'list':
-        jobs = discover(args.data, args.rapidity, args.pt)
+        manifest = plan(args)
+        jobs = list(manifest['jobs'].values())
         for job in jobs:
             print(job['rapidity'], job['key'], job['path'])
-        print('Bins by rapidity', dict(Counter(job['rapidity'] for job in jobs)))
+        print('Fits by model',dict(Counter(j['model'] for j in jobs)))
+        print('Bins by rapidity',dict(Counter(y for y,pt in {(j['rapidity'],j['pt']) for j in jobs})))
+        return
+    if args.command == 'combine':
+        replacements = {}
+        for pair in args.replace:
+            model, separator, source = pair.partition('=')
+            if not separator or model not in ALL or model in replacements:
+                raise ValueError('Use --replace S2=run_name once per model')
+            replacements[model] = run_path(source)
+        combine(run_path(args.name), [run_path(name) for name in args.runs], replacements, args.partial)
         return
     if args.command in ('submit','local'):
         run, jobs = prepare(args)
         if args.command == 'submit':
             submit(run, jobs)
         else:
+            failures = []
             for job in jobs:
-                subprocess.run(['./job.sh',job['key'],str(job['cpus'])], cwd=run, check=True)
-            subprocess.run([sys.executable,'code/publish.py'], cwd=run, check=True)
+                proc = subprocess.run(['./job.sh',job['key'],str(job['cpus'])], cwd=run)
+                if proc.returncode:
+                    failures.append(job['key'])
+            subprocess.run([sys.executable,'code/publish.py']+(['--partial'] if failures else []),
+                           cwd=run, check=True)
+            if failures:
+                raise ValueError(f'Local fits failed: {failures}')
         return
     run = run_path(args.name)
-    jobs = list(json.loads((run/'manifest.json').read_text())['jobs'].values())
+    manifest = json.loads((run/'manifest.json').read_text())
+    jobs = list(manifest['jobs'].values())
     if args.command == 'status':
         counts = Counter()
         for job in jobs:

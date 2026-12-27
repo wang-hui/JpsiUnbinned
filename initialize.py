@@ -2,7 +2,7 @@
 import numpy as np
 
 
-def initial_values(mass, ct, pt_midpoint, attempt=0):
+def initial_values(mass, ct, pt_midpoint, attempt=0, model='S1c'):
     count = len(mass)
     side = (mass < 2.9) | (mass > 3.3)
     peak = (mass > 3.04) & (mass < 3.15)
@@ -40,6 +40,43 @@ def initial_values(mass, ct, pt_midpoint, attempt=0):
         fixed.update(long=0.)
     if pt_midpoint > 60:
         fixed.update(bRatio=2.2, bWeight=.55, outer=.06, widen=.04, wideRatio=1.45)
+    settings['outerRatio'] = (3.25, .08)
+    settings.update(nonpromptScale=(1., .015), cbSigma=(.022, .001),
+                    cbAlpha=(.7, .04), cbPower=(3.5, .15),
+                    scaleSlope=(0., .01), displacedWeight=(.6, .02),
+                    useStudent=(0., .1), shortPosition=(.22, .02))
+    for name in ('resRatio', 'coreWeight', 'wideRatio'):
+        fixed.pop(name, None)
+    # S1c lets the nonprompt width vary with decay length in every bin.
+    # Negative fixed sentinels mean shared weight and fixed 0.009 cm lifetime.
+    settings.update(cbSigma2=(.04, .001), cbAlpha2=(1.6, .04),
+                    cbPower2=(6., .15), cbFraction=(.7, .02),
+                    useCheb=(0., 1.), cheb1=(-.55, .02), cheb2=(.0, .02), cheb3=(.0, .02))
+    fixed.update(radScale=.095, displacedWeight=-1., useStudent=0., shortPosition=-1.)
+    if model != 'S1a':
+        fixed.update(cbSigma2=0., cbAlpha2=1., cbPower2=3., cbFraction=1.)
+    if model != 'S2':
+        fixed.update(useCheb=0., cheb1=0., cheb2=0., cheb3=0.)
+    if model == 'R6':
+        fixed['scaleSlope'] = 0.
+    elif model == 'S1b':
+        del fixed['radScale']
+        fixed.update(cbSigma=0., cbAlpha=1., cbPower=3.)
+    elif model == 'S2':
+        fixed.update(useCheb=1., bern1=0., bern2=0., bern3=0.,
+                     tilt=0., curve=0., negTilt=0.)
+    elif model == 'S3a':
+        del fixed['displacedWeight']
+    elif model == 'S3b':
+        fixed['useStudent'] = 1.
+    elif model == 'S4a':
+        fixed['long'] = 0.
+    elif model == 'S4b':
+        fixed.pop('long', None)
+    elif model == 'S5':
+        del fixed['shortPosition']
+    elif model not in ('S1a','S1c'):
+        raise ValueError(model)
     # Each start uses the same counts, with a different shape hypothesis.
     # All starts keep the same PDF, parameter limits and fixed parameters.
     values = {name: pair[0] for name, pair in settings.items()}
@@ -54,5 +91,26 @@ def initial_values(mass, ct, pt_midpoint, attempt=0):
                       bWeight=.45, bRatio=2.0, bRight=.85, corr=.20)
     elif attempt != 0:
         raise ValueError("Unknown start")
+    # Estimate the mass scale in this bin independently of other fits.
+    central_mass = mass[(mass > 3.01) & (mass < 3.18)]
+    sigma = np.clip(np.median(np.abs(central_mass-3.095))/.67449, .016, .067)
+    values['core'] = sigma * (.80, .95, .70)[attempt]
+    values['nonpromptScale'] = (1., 1.20, .93)[attempt]
+    if model != 'S1b':
+        values.update(coreWeight=(.66, .42, .75)[attempt],
+                      rad=(.12, .22, .08)[attempt],
+                      cbSigma=sigma*(.8, 1.1, .65)[attempt],
+                      cbAlpha=(.43, 1.4, .75)[attempt],
+                      cbPower=(4., 3., 7.)[attempt])
+    values['scaleSlope'] = (0., .20, -.15)[attempt]
+    values['displacedWeight'] = (.60, .35, .78)[attempt]
+    values['shortPosition'] = (.22, .38, .10)[attempt]
+    if model == 'S1a':
+        values.update(cbSigma2=sigma*(1.3,.8,1.5)[attempt],
+                      cbAlpha2=(1.7,.45,1.3)[attempt],
+                      cbPower2=(7.,1.7,12.)[attempt],
+                      cbFraction=(.8,.42,.6)[attempt])
+    if model == 'S2':
+        values['cheb1'] = (-.55,-.35,-.65)[attempt]
     values.update(fixed)
     return dict(order=list(settings), fixed=fixed, values=values, steps=steps)
